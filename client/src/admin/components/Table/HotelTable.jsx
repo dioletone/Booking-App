@@ -33,7 +33,7 @@ const HotelTable = (onSelecte) => {
   });
   const fetchHotels = async () => {
     try {
-      const res = await axios.get('http://localhost:8800/api/hotels', { withCredentials: true });
+      const res = await axios.get('/hotels', { withCredentials: true });
       const hotelsWithId = res.data.map((hotel, index) => ({
         ...hotel,
         id: index + 1,
@@ -54,7 +54,7 @@ const HotelTable = (onSelecte) => {
 
   const handleDelete = async (id) => {
     try {
-      await axios.delete(`http://localhost:8800/api/hotels/${id}`, { withCredentials: true });
+      await axios.delete(`/hotels/${id}`, { withCredentials: true });
       setHotels(hotels.filter(hotel => hotel._id !== id));
       fetchHotels();
     } catch (err) {
@@ -124,7 +124,7 @@ const HotelTable = (onSelecte) => {
        
       };
 
-      await axios.put(`http://localhost:8800/api/hotels/${editHotel._id}`, updatedHotel, { withCredentials: true });
+      await axios.put(`/hotels/${editHotel._id}`, updatedHotel, { withCredentials: true });
       setHotels(hotels.map(hotel => hotel._id === editHotel._id ? { ...hotel, ...updatedHotel } : hotel));
       setEditDialogOpen(false);
       setEditHotel(null);
@@ -139,7 +139,7 @@ const HotelTable = (onSelecte) => {
   
   const handleAddSubmit = async () => {
     try {
-      await axios.post('http://localhost:8800/api/hotels', formData, { withCredentials: true });
+      await axios.post('/hotels', formData, { withCredentials: true });
       fetchHotels();
       setAddDialogOpen(false);
     } catch (err) {

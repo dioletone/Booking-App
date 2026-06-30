@@ -7,7 +7,7 @@ import '../../styles/CommentsSection.css';
 
 const CommentsSection = ({ hotelId , setShowLogin}) => {
   const { user } = useAuth();
-  const { data: comments, loading, error, reFetch } = useFetch(`http://localhost:8800/api/comments/hotel/${hotelId}`);
+  const { data: comments, loading, error, reFetch } = useFetch(`/comments/hotel/${hotelId}`);
   const [newComment, setNewComment] = useState('');
   const [rating, setRating] = useState(0);
 
@@ -24,7 +24,7 @@ const CommentsSection = ({ hotelId , setShowLogin}) => {
     if (!newComment.trim()) return;
 
     try {
-      await axios.post('http://localhost:8800/api/comments', {
+      await axios.post('/comments', {
         user: user._id,
         hotel: hotelId,
         rating: rating,

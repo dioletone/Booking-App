@@ -7,7 +7,7 @@ import { useSearch } from "../../context/SearchContext";
 import { addDays } from 'date-fns';
 
 const AttractiveList = () => {
-  const { data: hotelsData, loading, error } = useFetch("http://localhost:8800/api/hotels", { withCredentials: true });
+  const { data: hotelsData, loading, error } = useFetch("/hotels", { withCredentials: true });
   const [cities, setCities] = useState([]);
   const [hotelCounts, setHotelCounts] = useState({});
   const [imageUrls, setImageUrls] = useState({});

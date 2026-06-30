@@ -10,8 +10,8 @@ const UserCard = ({ user, onClose }) => {
   const [error, setError] = useState(null);
   const fetchDetails = async () => {
     try {
-      const bookingsResponse = await axios.get(`http://localhost:8800/api/bookings/user/${user._id}`, { withCredentials: true });
-      const commentsResponse = await axios.get(`http://localhost:8800/api/comments/user/${user._id}`, { withCredentials: true });
+      const bookingsResponse = await axios.get(`/bookings/user/${user._id}`, { withCredentials: true });
+      const commentsResponse = await axios.get(`/comments/user/${user._id}`, { withCredentials: true });
 
       setBookings(bookingsResponse.data);
       setComments(commentsResponse.data);
@@ -30,7 +30,7 @@ const UserCard = ({ user, onClose }) => {
   }, [user]);
   const handleDeleteBooking = async (bookingId) => {
     try {
-      await axios.delete(`http://localhost:8800/api/bookings/${bookingId}`, { withCredentials: true });
+      await axios.delete(`/bookings/${bookingId}`, { withCredentials: true });
       setBookings(bookings.filter(b => b._id !== bookingId));
     } catch (error) {
       console.error("Delete fail", error.message);

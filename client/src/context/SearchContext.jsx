@@ -67,7 +67,7 @@ export const SearchContextProvider = ({ children }) => {
   const fetchRooms = async (city, dates, options) => {
     const startDate = dates[0]?.startDate;
     const endDate = dates[0]?.endDate;
-    const endpoint = `http://localhost:8800/api/rooms/${city}/${startDate}/${endDate}/${options.adult}/${options.children}/${options.room}`;
+    const endpoint = `/rooms/${city}/${startDate}/${endDate}/${options.adult}/${options.children}/${options.room}`;
     try {
       const response = await axios.get(endpoint, { withCredentials: true });
       setRooms(response.data);

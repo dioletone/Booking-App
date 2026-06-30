@@ -34,7 +34,7 @@ const renderStars = (rating) => {
 const BookingPage = () => {
   const { hotelID } = useParams();
   const { data: hotel, loading: hotelLoading, error: hotelError } = useFetch(
-    `http://localhost:8800/api/hotels/${hotelID}`
+    `/hotels/${hotelID}`
   );
   const { rooms } = useSearch();
   const [hotelRooms, setHotelRooms] = useState([]);

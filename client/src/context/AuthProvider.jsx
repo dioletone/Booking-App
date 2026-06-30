@@ -51,9 +51,9 @@ export const AuthProvider = ({ children }) => {
     const checkAuth = async () => {
       dispatch({ type: 'auth-check-start' });
       try {
-        const res = await axios.get('http://localhost:8800/api/auth/check', { withCredentials: true });
+        const res = await axios.get('/auth/check', { withCredentials: true });
         if (res.data.user) {
-          const userDataRes = await axios.get(`http://localhost:8800/api/users/${res.data.user.id}`, { withCredentials: true });
+          const userDataRes = await axios.get(`/users/${res.data.user.id}`, { withCredentials: true });
           dispatch({ type: 'auth-check-success', payload: userDataRes.data });
         } else {
           dispatch({ type: 'auth-check-success', payload: null });
@@ -72,7 +72,7 @@ export const AuthProvider = ({ children }) => {
   const handleLogin = async (username, password, url) => {
     dispatch({ type: 'login-start' });
     try {
-      const res = await axios.post('http://localhost:8800/api/auth/login', { username, password }, { withCredentials: true });
+      const res = await axios.post('/auth/login', { username, password }, { withCredentials: true });
       const userDetails = res.data.details;
       const isAdmin = res.data.isAdmin;
       dispatch({ type: 'login-success', payload: { ...userDetails, isAdmin } });
@@ -93,7 +93,7 @@ export const AuthProvider = ({ children }) => {
 
   const handleLogout = async () => {
     try {
-      await axios.post('http://localhost:8800/api/auth/logout', {}, { withCredentials: true });
+      await axios.post('/auth/logout', {}, { withCredentials: true });
       dispatch({ type: 'logout' });
       navigate('/login');
     } catch (error) {
@@ -104,7 +104,7 @@ export const AuthProvider = ({ children }) => {
   const handleUpdate = async (userData) => {
     dispatch({ type: 'update-start' });
     try {
-      const res = await axios.put(`http://localhost:8800/api/users/${state.user._id}`, userData, { withCredentials: true });
+      const res = await axios.put(`/users/${state.user._id}`, userData, { withCredentials: true });
       dispatch({ type: 'update-success', payload: res.data });
     } catch (error) {
       console.error("Error updating user:", error);

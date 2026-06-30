@@ -6,7 +6,7 @@ import useFetch from '../../hooks/useFetch';
 import { useBookings } from '../../context/BookingContext';
 import io from 'socket.io-client';
 
-const socket = io('http://localhost:8800');
+const socket = io(process.env.REACT_APP_SOCKET_URL || undefined);
 
 const BookingForm = ({ room, onClose }) => {
   const { user } = useAuth();
@@ -21,7 +21,7 @@ const BookingForm = ({ room, onClose }) => {
   const [roomTotal, setRoomTotal] = useState(options ? options.room : 1);
   const [totalPrice, setTotalPrice] = useState(room ? room.price * roomTotal : '');
   const { data: hotel, loading: hotelLoading, error: hotelError } = useFetch(
-    `http://localhost:8800/api/hotels/${hotelId}`
+    `/hotels/${hotelId}`
   );
   const { refetchBookings } = useBookings();
 
@@ -53,7 +53,7 @@ const BookingForm = ({ room, onClose }) => {
 
     try {
       for (let i = 0; i < roomTotal; i++) {
-        const response = await axios.post('http://localhost:8800/api/bookings', bookingData);
+        const response = await axios.post('/bookings', bookingData);
         console.log('Booking created successfully:', response.data);
         // Emit the new booking to the server
         socket.emit('newBooking', response.data);

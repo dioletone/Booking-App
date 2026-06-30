@@ -15,7 +15,7 @@ import useFetch from '../../hooks/useFetch';
 import useCityImages from '../../hooks/useCityImages';
 
 const Header = ({ type }) => {
-    const { data: hotelsData, loading, error } = useFetch("http://localhost:8800/api/hotels", { withCredentials: true });
+    const { data: hotelsData, loading, error } = useFetch("/hotels", { withCredentials: true });
     const [hotelCounts, setHotelCounts] = useState({});
     const { city: citySelected, dates: datesSelected, options: optionsSelected, hotel: hotelSelected } = useSearch();
     const [destination, setDestination] = useState(citySelected ? citySelected : (hotelSelected ? hotelSelected.city : ''));

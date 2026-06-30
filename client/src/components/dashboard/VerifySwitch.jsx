@@ -20,7 +20,7 @@ const VerifySwitch = () => {
     setIsChecked(!isChecked);
     if (!isChecked) {
       try {
-        const res = await axios.post('http://localhost:8800/api/auth/send-activation-email', { email: user.email });
+        const res = await axios.post('/auth/send-activation-email', { email: user.email });
         setMessage(res.data.message);
       } catch (error) {
         setMessage('Error sending activation email');

@@ -3,10 +3,11 @@
   "version": "1.0.0",
   "scripts": {
     "install": "cd client && npm install && cd ../api && npm install",
-    "build": "cd client && npm run build && cd ../api && npm run build",
-    "start": "concurrently \"npm run start:client\" \"npm run start:api\"",
-    "start:client": "cd client && node --max-old-space-size=4096 node_modules/.bin/react-scripts start",
-    "start:api": "cd api && node --max-old-space-size=4096 index.js"
+    "build": "cd client && CI=false npm run build",
+    "start": "cd api && node index.js",
+    "dev": "concurrently \"npm run dev:client\" \"npm run dev:api\"",
+    "dev:client": "cd client && react-scripts start",
+    "dev:api": "cd api && npm run dev"
   },
   "dependencies": {
     "concurrently": "^8.2.2"

@@ -4,7 +4,7 @@ import { useBookings } from "../../context/BookingContext";
 import io from 'socket.io-client';
 import '../../styles/BookingProfile.css';
 
-const socket = io('http://localhost:8800');
+const socket = io(process.env.REACT_APP_SOCKET_URL || undefined);
 
 const BookingProfile = () => {
   const {
@@ -32,7 +32,7 @@ const BookingProfile = () => {
 
   const handleDelete = async (bookingId) => {
     try {
-      await axios.delete(`http://localhost:8800/api/bookings/${bookingId}`);
+      await axios.delete(`/bookings/${bookingId}`);
       console.log("Delete Successful");
       refetchBookings(); // Re-fetch the bookings after a successful deletion
       // Emit the deleted booking ID to the server

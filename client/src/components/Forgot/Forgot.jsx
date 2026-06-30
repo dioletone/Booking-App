@@ -18,7 +18,7 @@ const Forgot = () => {
     e.preventDefault();
 
     try {
-      const response = await axios.post('http://localhost:8800/api/auth/forgot-password', { email });
+      const response = await axios.post('/auth/forgot-password', { email });
       setMessage('Check your Spam or Trash folder if you cannot find the email.');
       setError('');
       setShowOTPForm(true); // Show OTP input form after successful email submission
@@ -32,7 +32,7 @@ const Forgot = () => {
     e.preventDefault();
 
     try {
-      const response = await axios.post('http://localhost:8800/api/auth/verify-otp', { email, otp });
+      const response = await axios.post('/auth/verify-otp', { email, otp });
       setMessage('');
       setError('');
       setShowResetForm(true); // Show reset password form after successful OTP verification
@@ -51,7 +51,7 @@ const Forgot = () => {
     }
 
     try {
-      const response = await axios.post('http://localhost:8800/api/auth/reset-password', { email, newPassword });
+      const response = await axios.post('/auth/reset-password', { email, newPassword });
       setMessage(response.data.message);
       setError('');
       navigate('/login');

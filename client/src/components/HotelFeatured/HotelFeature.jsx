@@ -18,7 +18,7 @@ const HotelFeature = () => {
 
   const fetchInitialHotels = useCallback(async () => {
     try {
-      const response = await fetch('http://localhost:8800/api/hotels');
+      const response = await fetch('/hotels');
       const initialHotels = await response.json();
       setHotels(initialHotels);
       setLoading(false);
@@ -32,7 +32,7 @@ const HotelFeature = () => {
   useEffect(() => {
     fetchInitialHotels();
 
-    const socket = io('http://localhost:8800');
+    const socket = io(process.env.REACT_APP_SOCKET_URL || undefined);
 
     socket.on('connect', () => {
       console.log('Connected to server');

@@ -31,7 +31,7 @@ const UserDataTable = () => {
 
   const fetchUsers = async () => {
     try {
-      const res = await axios.get('http://localhost:8800/api/users', { withCredentials: true });
+      const res = await axios.get('/users', { withCredentials: true });
       const usersWithId = res.data.map((user, index) => ({
         ...user,
         fullname: user.fname + ' ' + user.lname,
@@ -56,7 +56,7 @@ const UserDataTable = () => {
 
   const handleConfirmDelete = async () => {
     try {
-      await axios.delete(`http://localhost:8800/api/users/${selectedUserId}`, { withCredentials: true });
+      await axios.delete(`/users/${selectedUserId}`, { withCredentials: true });
       setUsers(users.filter(user => user.id !== selectedUserId));
       setDeleteConfirmOpen(false);
       setSelectedUserId(null);
@@ -74,7 +74,7 @@ const UserDataTable = () => {
   const handleStatusChange = async (id, currentStatus) => {
     const newStatus = currentStatus === "active" ? "disabled" : "active";
     try {
-      await axios.put(`http://localhost:8800/api/users/${id}`, { status: newStatus }, { withCredentials: true });
+      await axios.put(`/users/${id}`, { status: newStatus }, { withCredentials: true });
       setUsers(users.map(user => user.id === id ? { ...user, status: newStatus } : user));
       fetchUsers();
     } catch (err) {
@@ -103,7 +103,7 @@ const UserDataTable = () => {
 
     if (valid) {
       try {
-        await axios.post('http://localhost:8800/api/auth/register', formData, { withCredentials: true });
+        await axios.post('/auth/register', formData, { withCredentials: true });
         setAddDialogOpen(false);
         setFormData({
           fname: '',

@@ -23,7 +23,7 @@ const Comment = ({ comment, onReply, onDelete, onUpdate , StarRating }) => {
         if (!replyText.trim()) return;
 
         try {
-            const response = await axios.post('http://localhost:8800/api/comments/reply', {
+            const response = await axios.post('/comments/reply', {
                 user: user._id,
                 hotel: comment.hotel,
                 text: replyText,
@@ -39,7 +39,7 @@ const Comment = ({ comment, onReply, onDelete, onUpdate , StarRating }) => {
 
     const handleDelete = async () => {
         try {
-            await axios.delete(`http://localhost:8800/api/comments/${comment._id}`, { withCredentials: true });
+            await axios.delete(`/comments/${comment._id}`, { withCredentials: true });
             onDelete(); // Callback to update the comments list after deletion
         } catch (error) {
             console.error('Error deleting comment:', error.response ? error.response.data.message : error.message);
@@ -48,7 +48,7 @@ const Comment = ({ comment, onReply, onDelete, onUpdate , StarRating }) => {
 
     const handleEdit = async () => {
         try {
-            const response = await axios.put(`http://localhost:8800/api/comments/${comment._id}`, {
+            const response = await axios.put(`/comments/${comment._id}`, {
                 text: editText,
             }, { withCredentials: true });
             onUpdate(response.data);
@@ -60,7 +60,7 @@ const Comment = ({ comment, onReply, onDelete, onUpdate , StarRating }) => {
 
     const handleLike = async () => {
         try {
-            const response = await axios.put(`http://localhost:8800/api/comments/likes/${comment._id}`, { userId: user._id }, { withCredentials: true });
+            const response = await axios.put(`/comments/likes/${comment._id}`, { userId: user._id }, { withCredentials: true });
             setLikes(response.data.likes);
             setLikedBy(response.data.likedBy);
         } catch (error) {

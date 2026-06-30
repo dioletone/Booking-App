@@ -1,3 +1,4 @@
+import './config'; // sets axios.defaults.baseURL from REACT_APP_API_URL (must run first)
 import React, { StrictMode } from "react";
 import ReactDom from 'react-dom/client';
 import App from "./App";

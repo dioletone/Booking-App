@@ -11,15 +11,21 @@ import bookingsRoute from './routes/booking.js';
 import commentRoute from './routes/comment.js';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 dotenv.config();
 mongoose.set('strictQuery', false);
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:3000';
 
 const app = express();
 const server = http.createServer(app);
 export const io = new Server(server, {
   cors: {
-    origin: 'http://localhost:3000',
+    origin: CLIENT_URL,
     credentials: true,
   },
 });
@@ -39,7 +45,7 @@ mongoose.connection.on('disconnected', () => {
 
 // Middleware
 app.use(cors({
-  origin: 'http://localhost:3000',
+  origin: CLIENT_URL,
   credentials: true,
 }));
 app.use(cookieParser());
@@ -51,6 +57,15 @@ app.use('/api/users', usersRoute);
 app.use('/api/bookings', bookingsRoute);
 app.use('/api/comments', commentRoute);
 
+// Serve the built React client in production (single-service deploy)
+if (process.env.NODE_ENV === 'production') {
+  const clientBuild = path.join(__dirname, '../client/build');
+  app.use(express.static(clientBuild));
+  app.get('*', (req, res) => {
+    res.sendFile(path.join(clientBuild, 'index.html'));
+  });
+}
+
 app.use(async (err, req, res, next) => {
   const statusError = err.status || 500;
   const messageError = err.message || 'Something is wrong';
@@ -58,7 +73,7 @@ app.use(async (err, req, res, next) => {
     success: false,
     status: statusError,
     message: messageError,
-    stack: err.stack,
+    stack: process.env.NODE_ENV === 'production' ? undefined : err.stack,
   });
 });
 
@@ -86,7 +101,8 @@ const getUpdatedHotels = async () => {
   return hotels;
 };
 
-server.listen(8800, () => {
+const PORT = process.env.PORT || 8800;
+server.listen(PORT, () => {
   connect();
-  console.log('Listening on port 8800');
+  console.log(`Listening on port ${PORT}`);
 });

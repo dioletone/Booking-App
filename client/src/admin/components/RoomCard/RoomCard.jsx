@@ -22,7 +22,7 @@ export default function RoomCard({ room, onClose }) {
 
   const fetchBookings = async () => {
     try {
-      const response = await axios.get(`http://localhost:8800/api/bookings/room/${room._id}`, { withCredentials: true });
+      const response = await axios.get(`/bookings/room/${room._id}`, { withCredentials: true });
       setBookings(response.data);
     } catch (err) {
       setError(err.response ? err.response.data.message : err.message);
@@ -39,7 +39,7 @@ export default function RoomCard({ room, onClose }) {
 
   const handleDeleteBooking = async (booking) => {
     try {
-      await axios.delete(`http://localhost:8800/api/bookings/${booking._id}`, { withCredentials: true });
+      await axios.delete(`/bookings/${booking._id}`, { withCredentials: true });
       setBookings(bookings.filter(b => b._id !== booking._id));
       fetchBookings();
     } catch (error) {
@@ -93,7 +93,7 @@ export default function RoomCard({ room, onClose }) {
     }
 
     try {
-      const userResponse = await axios.get(`http://localhost:8800/api/users/name/${bookingFormData.username}`);
+      const userResponse = await axios.get(`/users/name/${bookingFormData.username}`);
       if (!userResponse.data) {
         setFormError('Invalid username.');
         return;
@@ -102,7 +102,7 @@ export default function RoomCard({ room, onClose }) {
       const userId = userResponse.data._id;
 
       await axios.post(
-        "http://localhost:8800/api/bookings",
+        "/bookings",
         {
           userId,
           hotelId: bookings[0]?.hotel._id,

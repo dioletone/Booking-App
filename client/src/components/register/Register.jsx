@@ -5,7 +5,7 @@ import { useAuth } from "../../context/AuthProvider";
 import '../../styles/Register.css'; // Adjust the import path for your CSS file
 import { io } from "socket.io-client";
 
-const socket = io('http://localhost:8800');
+const socket = io(process.env.REACT_APP_SOCKET_URL || undefined);
 
 const Register = () => {
   const [username, setUsername] = useState("");
@@ -28,7 +28,7 @@ const Register = () => {
     setLoading(true); // Set loading state to true
 
     try {
-      const response = await axios.post("http://localhost:8800/api/auth/register", {
+      const response = await axios.post("/auth/register", {
         username,
         email,
         password,

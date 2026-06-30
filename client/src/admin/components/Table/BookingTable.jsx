@@ -6,7 +6,7 @@ const BookingTable = () => {
 
   useEffect(() => {
     const fetchBookings = async () => {
-      const res = await axios.get('http://localhost:8800/api/bookings');
+      const res = await axios.get('/bookings');
       setBookings(res.data);
     };
     fetchBookings();

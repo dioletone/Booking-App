@@ -1,6 +1,28 @@
+# Render Blueprint — single web service: the API builds the client and serves
+# it (same origin) alongside the /api routes. Secrets (sync:false) are entered
+# in the Render dashboard, never committed.
 services:
   - type: web
     name: bookingapp
     env: node
-    buildCommand: npm install
+    plan: free
+    buildCommand: npm install && npm run build
     startCommand: npm start
+    healthCheckPath: /api/hotels
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO
+        sync: false # MongoDB connection string (e.g. Atlas)
+      - key: JWT
+        sync: false # long random secret for signing auth tokens
+      - key: CLIENT_URL
+        sync: false # this service's public URL (CORS), e.g. https://bookingapp.onrender.com
+      - key: FROM_EMAIL
+        sync: false # sender for account-activation emails
+      - key: FROM_NAME
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false

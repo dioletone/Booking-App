@@ -8,7 +8,7 @@ const ActivePage = () => {
     const [verify , setVerify] = useState(false);
   const handleVerify = async () => {
     try {
-      const response = await axios.get(`http://localhost:8800/api/auth/activate/${token}`);
+      const response = await axios.get(`/auth/activate/${token}`);
       setMessage(response.data.message);
       setVerify(true);
     } catch (error) {

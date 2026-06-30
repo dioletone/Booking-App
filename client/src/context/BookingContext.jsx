@@ -8,7 +8,7 @@ export const BookingProvider = ({ children }) => {
   const { user } = useAuth();
   
   const { data: bookings, loading: bookingLoading, error: bookingError, reFetch } = useFetch(
-    user ? `http://localhost:8800/api/bookings/user/${user._id}` : null
+    user ? `/bookings/user/${user._id}` : null
   );
 
   const [isChange, setChange] = useState(false);

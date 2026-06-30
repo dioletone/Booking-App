@@ -42,7 +42,7 @@ const handleOpenRoomCard = (room) => {
 
   const fetchRooms = async () => {
     try {
-      const res = await axios.get(`http://localhost:8800/api/rooms/hotel/${hotelId}`, { withCredentials: true });
+      const res = await axios.get(`/rooms/hotel/${hotelId}`, { withCredentials: true });
       const roomsWithId = res.data.map((room, index) => ({
         ...room,
         id: index + 1,
@@ -61,7 +61,7 @@ const handleOpenRoomCard = (room) => {
 
   const handleDelete = async (id) => {
     try {
-      await axios.delete(`http://localhost:8800/api/rooms/${id}/${hotelId}`, { withCredentials: true });
+      await axios.delete(`/rooms/${id}/${hotelId}`, { withCredentials: true });
       setRooms(rooms.filter(room => room._id !== id));
       fetchRooms();
     } catch (err) {
@@ -119,7 +119,7 @@ const handleOpenRoomCard = (room) => {
 
   const handleEditSubmit = async () => {
     try {
-      await axios.put(`http://localhost:8800/api/rooms/${editRoom._id}`, formData, { withCredentials: true });
+      await axios.put(`/rooms/${editRoom._id}`, formData, { withCredentials: true });
       setRooms(rooms.map(room => room._id === editRoom._id ? { ...room, ...formData } : room));
       setEditDialogOpen(false);
       setEditRoom(null);
@@ -141,7 +141,7 @@ const handleOpenRoomCard = (room) => {
 
   const handleAddSubmit = async () => {
     try {
-      await axios.post(`http://localhost:8800/api/rooms/${hotelId}`, { ...formData, hotelId }, { withCredentials: true });
+      await axios.post(`/rooms/${hotelId}`, { ...formData, hotelId }, { withCredentials: true });
       fetchRooms();
       setFormData(initialFormData);
       setAddDialogOpen(false);

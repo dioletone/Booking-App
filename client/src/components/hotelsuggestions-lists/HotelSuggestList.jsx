@@ -13,7 +13,7 @@ const HotelSuggestList = () => {
     const fetchHotels = async () => {
       setLoading(true);
       try {
-        const res = await axios.get('http://localhost:8800/api/hotels'); // Adjusted API URL with protocol
+        const res = await axios.get('/hotels'); // Adjusted API URL with protocol
         setLoading(false);
         setHotels(res.data);
       } catch (error) {
