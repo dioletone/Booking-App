@@ -1,0 +1,15 @@
+{
+  "name": "bookingapp",
+  "version": "1.0.0",
+  "scripts": {
+    "install": "cd client && npm install && cd ../api && npm install",
+    "build": "cd client && CI=false npm run build",
+    "start": "cd api && node index.js",
+    "dev": "concurrently \"npm run dev:client\" \"npm run dev:api\"",
+    "dev:client": "cd client && react-scripts start",
+    "dev:api": "cd api && npm run dev"
+  },
+  "dependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
