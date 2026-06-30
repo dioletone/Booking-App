@@ -3,9 +3,6 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthProvider";
 import '../../styles/Register.css'; // Adjust the import path for your CSS file
-import { io } from "socket.io-client";
-
-const socket = io(process.env.REACT_APP_SOCKET_URL || undefined);
 
 const Register = () => {
   const [username, setUsername] = useState("");
@@ -33,8 +30,6 @@ const Register = () => {
         email,
         password,
       }, { withCredentials: true });
-
-      socket.emit('newUser', response.data); // Emit the newUser event
 
       navigate("/login"); // Redirect user to login page after successful registration
     } catch (error) {

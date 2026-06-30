@@ -1,10 +1,7 @@
-import React, { useEffect } from "react";
+import React from "react";
 import axios from "axios";
 import { useBookings } from "../../context/BookingContext";
-import io from 'socket.io-client';
 import '../../styles/BookingProfile.css';
-
-const socket = io(process.env.REACT_APP_SOCKET_URL || undefined);
 
 const BookingProfile = () => {
   const {
@@ -13,30 +10,11 @@ const BookingProfile = () => {
     refetchBookings,
   } = useBookings();
 
-  useEffect(() => {
-    socket.on('newBooking', (newBooking) => {
-      console.log('New booking received:', newBooking);
-      refetchBookings();
-    });
-
-    socket.on('deleteBooking', (deletedBookingId) => {
-      console.log('Booking deleted:', deletedBookingId);
-      refetchBookings();
-    });
-
-    return () => {
-      socket.off('newBooking');
-      socket.off('deleteBooking');
-    };
-  }, [refetchBookings]);
-
   const handleDelete = async (bookingId) => {
     try {
       await axios.delete(`/bookings/${bookingId}`);
       console.log("Delete Successful");
       refetchBookings(); // Re-fetch the bookings after a successful deletion
-      // Emit the deleted booking ID to the server
-      socket.emit('deleteBooking', bookingId);
     } catch (err) {
       console.error("Error deleting booking:", err);
     }

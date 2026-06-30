@@ -1,13 +1,18 @@
-import Hotel from "../models/Hotel.js";
-import { io } from '../index.js'; // Ensure io is accessible
+import { supabase } from '../db/supabase.js';
+import { serializeHotel, toRow } from '../db/serialize.js';
+
+const HOTEL_FIELDS = [
+  'name', 'type', 'city', 'address', 'distance', 'photos', 'title', 'desc',
+  'rating', 'facilities', 'reviewsCount', 'cheapestPrice', 'featured',
+];
 
 export const createHotel = async (req, res, next) => {
-  const newHotel = new Hotel(req.body);
   try {
-    const savedHotel = await newHotel.save();
-    // Emit the new hotel to all connected clients
-    io.emit('newHotel', savedHotel);
-    res.status(200).json(savedHotel);
+    const row = toRow(req.body, HOTEL_FIELDS);
+    const { data: savedHotel, error } = await supabase
+      .from('hotels').insert(row).select().single();
+    if (error) throw error;
+    res.status(200).json(serializeHotel(savedHotel));
   } catch (error) {
     next(error);
   }
@@ -15,17 +20,14 @@ export const createHotel = async (req, res, next) => {
 
 export const updateHotel = async (req, res, next) => {
   try {
-    const updatedHotel = await Hotel.findByIdAndUpdate(
-      req.params.id,
-      { $set: req.body },
-      { new: true }
-    );
+    const row = toRow(req.body, HOTEL_FIELDS);
+    const { data: updatedHotel, error } = await supabase
+      .from('hotels').update(row).eq('id', req.params.id).select().maybeSingle();
+    if (error) throw error;
     if (!updatedHotel) {
       return res.status(404).json({ message: 'Hotel not found' });
     }
-    // Emit the updated hotel to all connected clients
-    io.emit('updateHotel', updatedHotel);
-    res.status(200).json(updatedHotel);
+    res.status(200).json(serializeHotel(updatedHotel));
   } catch (error) {
     next(error);
   }
@@ -33,13 +35,13 @@ export const updateHotel = async (req, res, next) => {
 
 export const deleteHotel = async (req, res, next) => {
   try {
-    const deletedHotel = await Hotel.findByIdAndDelete(req.params.id);
-    if (!deletedHotel) {
+    const { data: deleted, error } = await supabase
+      .from('hotels').delete().eq('id', req.params.id).select().maybeSingle();
+    if (error) throw error;
+    if (!deleted) {
       return res.status(404).json({ message: 'Hotel not found' });
     }
-    // Emit the deleted hotel ID to all connected clients
-    io.emit('deleteHotel', req.params.id);
-    res.status(200).json({ message: 'Hotel deleted successfully', deletedHotel });
+    res.status(200).json({ message: 'Hotel deleted successfully', deletedHotel: serializeHotel(deleted) });
   } catch (error) {
     next(error);
   }
@@ -47,11 +49,13 @@ export const deleteHotel = async (req, res, next) => {
 
 export const getHotel = async (req, res, next) => {
   try {
-    const hotel = await Hotel.findById(req.params.id);
+    const { data: hotel, error } = await supabase
+      .from('hotels').select('*').eq('id', req.params.id).maybeSingle();
+    if (error) throw error;
     if (!hotel) {
       return res.status(404).json({ message: 'Hotel not found' });
     }
-    res.status(200).json(hotel);
+    res.status(200).json(serializeHotel(hotel));
   } catch (error) {
     next(error);
   }
@@ -59,8 +63,9 @@ export const getHotel = async (req, res, next) => {
 
 export const getAllHotels = async (req, res, next) => {
   try {
-    const hotels = await Hotel.find();
-    res.status(200).json(hotels);
+    const { data: hotels, error } = await supabase.from('hotels').select('*');
+    if (error) throw error;
+    res.status(200).json(serializeHotel(hotels));
   } catch (error) {
     next(error);
   }
@@ -70,25 +75,21 @@ export const searchHotels = async (req, res, next) => {
   try {
     const { type, facilities, distance } = req.query;
 
-    let query = {};
-
-    // Filter by type if provided
+    let query = supabase.from('hotels').select('*');
     if (type) {
-      query.type = type.toString(); // Ensure type is treated as a string
+      query = query.eq('type', type.toString());
     }
-
-    // Filter by facilities if provided
     if (facilities && facilities.length > 0) {
-      query.facilities = { $in: facilities.map(facility => facility.toString()) }; // Convert facilities to strings and match hotels with any of the listed facilities
+      // Mongo $in on an array field == Postgres array overlap.
+      query = query.overlaps('facilities', facilities.map((f) => f.toString()));
     }
-
-    // Filter by distance if provided
     if (distance) {
-      query.distance = { $lte: parseInt(distance) }; // Convert distance to integer and match hotels within the specified distance
+      query = query.lte('distance', parseInt(distance));
     }
 
-    const hotels = await Hotel.find(query);
-    res.status(200).json(hotels);
+    const { data: hotels, error } = await query;
+    if (error) throw error;
+    res.status(200).json(serializeHotel(hotels));
   } catch (error) {
     next(error);
   }

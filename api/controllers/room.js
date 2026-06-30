@@ -1,24 +1,29 @@
-import Room from "../models/Room.js";
-import Hotel from "../models/Hotel.js";
-import { io } from '../index.js'; // Ensure io is accessible
-import { createError } from "../utils/error.js";
+import { randomUUID } from 'crypto';
+import { supabase } from '../db/supabase.js';
+import { serializeRoom, toRow } from '../db/serialize.js';
+
+const ROOM_FIELDS = ['title', 'price', 'maxPeople', 'desc', 'capacityCheck'];
+
+// Each room-number element needs a stable id (Mongo gave subdocs an _id automatically).
+const normalizeRoomNumbers = (roomNumbers) =>
+  (roomNumbers || []).map((rn) => ({
+    _id: rn._id || randomUUID(),
+    number: rn.number,
+    unavailableDates: rn.unavailableDates || [],
+    booked: rn.booked ?? false,
+  }));
 
 export const createRoom = async (req, res, next) => {
   const hotelId = req.params.hotelid;
-  const newRoom = new Room(req.body);
-
   try {
-    const savedRoom = await newRoom.save();
-    try {
-      await Hotel.findByIdAndUpdate(hotelId, {
-        $push: { rooms: savedRoom._id },
-      });
-    } catch (err) {
-      next(err);
-    }
-    // Emit the new room to all connected clients
-    io.emit('newRoom', savedRoom);
-    res.status(200).json(savedRoom);
+    const row = toRow(req.body, ROOM_FIELDS);
+    row.hotel_id = hotelId;
+    row.room_numbers = normalizeRoomNumbers(req.body.roomNumbers);
+
+    const { data: savedRoom, error } = await supabase
+      .from('rooms').insert(row).select().single();
+    if (error) throw error;
+    res.status(200).json(serializeRoom(savedRoom));
   } catch (err) {
     next(err);
   }
@@ -26,52 +31,50 @@ export const createRoom = async (req, res, next) => {
 
 export const updateRoom = async (req, res, next) => {
   try {
-    const updatedRoom = await Room.findByIdAndUpdate(
-      req.params.id,
-      { $set: req.body },
-      { new: true }
-    );
-    // Emit the updated room to all connected clients
-    io.emit('updateRoom', updatedRoom);
-    res.status(200).json(updatedRoom);
+    const row = toRow(req.body, ROOM_FIELDS);
+    if (req.body.roomNumbers) {
+      row.room_numbers = normalizeRoomNumbers(req.body.roomNumbers);
+    }
+    const { data: updatedRoom, error } = await supabase
+      .from('rooms').update(row).eq('id', req.params.id).select().single();
+    if (error) throw error;
+    res.status(200).json(serializeRoom(updatedRoom));
   } catch (err) {
     next(err);
   }
 };
 
+// NOTE: unused by the current client. Kept functional with a simple scan (room
+// volume is tiny) because room-number ids live inside a jsonb array.
 export const updateRoomAvailability = async (req, res, next) => {
   try {
-    await Room.updateOne(
-      { "roomNumbers._id": req.params.id },
-      {
-        $push: {
-          "roomNumbers.$.unavailableDates": req.body.dates
-        },
-      }
+    const { data: rooms, error } = await supabase.from('rooms').select('*');
+    if (error) throw error;
+    const room = (rooms || []).find((r) =>
+      (r.room_numbers || []).some((rn) => rn._id === req.params.id)
     );
-    const updatedRoom = await Room.findOne({ "roomNumbers._id": req.params.id });
-    // Emit the updated room availability to all connected clients
-    io.emit('updateRoomAvailability', updatedRoom);
-    res.status(200).json("Room status has been updated.");
+    if (!room) {
+      return res.status(404).json({ message: 'Room number not found' });
+    }
+    const room_numbers = room.room_numbers.map((rn) =>
+      rn._id === req.params.id
+        ? { ...rn, unavailableDates: [...(rn.unavailableDates || []), req.body.dates].flat() }
+        : rn
+    );
+    const { error: updateError } = await supabase
+      .from('rooms').update({ room_numbers }).eq('id', room.id);
+    if (updateError) throw updateError;
+    res.status(200).json('Room status has been updated.');
   } catch (err) {
     next(err);
   }
 };
 
 export const deleteRoom = async (req, res, next) => {
-  const hotelId = req.params.hotelid;
   try {
-    await Room.findByIdAndDelete(req.params.id);
-    try {
-      await Hotel.findByIdAndUpdate(hotelId, {
-        $pull: { rooms: req.params.id },
-      });
-    } catch (err) {
-      next(err);
-    }
-    // Emit the deleted room ID to all connected clients
-    io.emit('deleteRoom', req.params.id);
-    res.status(200).json("Room has been deleted.");
+    const { error } = await supabase.from('rooms').delete().eq('id', req.params.id);
+    if (error) throw error;
+    res.status(200).json('Room has been deleted.');
   } catch (err) {
     next(err);
   }
@@ -79,8 +82,10 @@ export const deleteRoom = async (req, res, next) => {
 
 export const getRoom = async (req, res, next) => {
   try {
-    const room = await Room.findById(req.params.id);
-    res.status(200).json(room);
+    const { data: room, error } = await supabase
+      .from('rooms').select('*').eq('id', req.params.id).maybeSingle();
+    if (error) throw error;
+    res.status(200).json(serializeRoom(room));
   } catch (err) {
     next(err);
   }
@@ -88,8 +93,9 @@ export const getRoom = async (req, res, next) => {
 
 export const getAllRooms = async (req, res, next) => {
   try {
-    const rooms = await Room.find();
-    res.status(200).json(rooms);
+    const { data: rooms, error } = await supabase.from('rooms').select('*');
+    if (error) throw error;
+    res.status(200).json(serializeRoom(rooms));
   } catch (err) {
     next(err);
   }
@@ -99,77 +105,62 @@ export const searchRooms = async (req, res, next) => {
   const { city, startDate, endDate, adult, children, rooms: roomTotal } = req.params;
 
   try {
-    // Convert startDate and endDate to Date objects
     const start = new Date(startDate);
     const end = new Date(endDate);
 
-    // Find all hotels that match the city
-    const hotels = await Hotel.find({ city });
+    const { data: hotels, error: hotelErr } = await supabase
+      .from('hotels').select('*').eq('city', city);
+    if (hotelErr) throw hotelErr;
 
-    // Array to store available rooms across all hotels
     let availableRooms = [];
-    // Array to store total available rooms per hotel
     let hotelTotalAvailableRooms = [];
 
-    // Iterate over each hotel
-    for (let hotel of hotels) {
-      // Find rooms for the hotel and populate roomNumbers
-      const rooms = await Room.find({ _id: { $in: hotel.rooms } });
+    for (let hotel of (hotels || [])) {
+      const { data: rooms, error: roomErr } = await supabase
+        .from('rooms').select('*').eq('hotel_id', hotel.id);
+      if (roomErr) throw roomErr;
 
-      // Array to store available rooms for this hotel
       let hotelAvailableRooms = [];
 
-      // Iterate over each room of the hotel
-      for (let room of rooms) {
-        // Check if at least one room number is available for the given date range and meets capacity requirements
-        const availableRoomNumbers = room.roomNumbers.map(roomNumber => {
+      for (let room of (rooms || [])) {
+        const roomNumbers = room.room_numbers || [];
+        const availableRoomNumbers = roomNumbers.map((roomNumber) => {
           const isAvailable = isRoomNumberAvailable(roomNumber, start, end);
           return {
             roomId: roomNumber._id,
             unavailableDates: roomNumber.unavailableDates,
             booked: !isAvailable,
-            meetsCapacity: room.maxPeople >= parseInt(adult) + parseInt(children)
+            meetsCapacity: room.max_people >= parseInt(adult) + parseInt(children),
           };
         });
 
-        // Filter out room numbers that are available and meet capacity requirements
-        const filteredAvailableRoomNumbers = availableRoomNumbers.filter(roomNumber => !roomNumber.booked && roomNumber.meetsCapacity);
+        const filtered = availableRoomNumbers.filter((rn) => !rn.booked && rn.meetsCapacity);
 
-        // If there are available room numbers, push the room object with available room count to hotelAvailableRooms
-        if (filteredAvailableRoomNumbers.length > 0) {
+        if (filtered.length > 0) {
           hotelAvailableRooms.push({
-            hotelId: hotel._id,
-            roomId: room._id,
+            hotelId: hotel.id,
+            roomId: room.id,
             title: room.title,
             price: room.price,
-            maxPeople: room.maxPeople,
+            maxPeople: room.max_people,
             desc: room.desc,
-            availableRooms: filteredAvailableRoomNumbers.length,
-            roomNumbers: availableRoomNumbers.map(roomNumber => ({
-              roomNumberId: roomNumber.roomId,
-              unavailableDates: roomNumber.unavailableDates,
-              booked: roomNumber.booked
-            }))
+            availableRooms: filtered.length,
+            roomNumbers: availableRoomNumbers.map((rn) => ({
+              roomNumberId: rn.roomId,
+              unavailableDates: rn.unavailableDates,
+              booked: rn.booked,
+            })),
           });
         }
       }
 
-      // Calculate total available rooms for this hotel
-      const totalAvailableRooms = hotelAvailableRooms.reduce((acc, room) => acc + room.availableRooms, 0);
-
-      // Add the hotel total available rooms to the aggregate array
-      hotelTotalAvailableRooms.push({
-        hotelId: hotel._id,
-        total: totalAvailableRooms
-      });
-
-      // Add available rooms for this hotel to the main available rooms array
+      const totalAvailableRooms = hotelAvailableRooms.reduce((acc, r) => acc + r.availableRooms, 0);
+      hotelTotalAvailableRooms.push({ hotelId: hotel.id, total: totalAvailableRooms });
       availableRooms = [...availableRooms, ...hotelAvailableRooms];
     }
 
-    // Filter the availableRooms array based on the total available rooms per hotel
-    availableRooms = availableRooms.filter(room => {
-      const hotelTotal = hotelTotalAvailableRooms.find(hotel => hotel.hotelId.toString() === room.hotelId.toString());
+    availableRooms = availableRooms.filter((room) => {
+      const hotelTotal = hotelTotalAvailableRooms.find((h) => h.hotelId === room.hotelId);
       return hotelTotal && hotelTotal.total >= roomTotal;
     });
 
@@ -179,38 +170,33 @@ export const searchRooms = async (req, res, next) => {
   }
 };
 
-// Helper function to check room number availability for given date range and capacity
+// Check a room number's availability for a date range (dates stored as [start,end,...]).
 const isRoomNumberAvailable = (roomNumber, startDate, endDate) => {
-  // Iterate over unavailable dates for the room number
-  for (let i = 0; i < roomNumber.unavailableDates.length; i += 2) {
-    const unavailableStart = new Date(roomNumber.unavailableDates[i]);
-    const unavailableEnd = new Date(roomNumber.unavailableDates[i + 1]);
-
-    // Check for overlap between requested date range and unavailable dates
+  const dates = roomNumber.unavailableDates || [];
+  for (let i = 0; i < dates.length; i += 2) {
+    const unavailableStart = new Date(dates[i]);
+    const unavailableEnd = new Date(dates[i + 1]);
     if (!(endDate < unavailableStart || startDate > unavailableEnd)) {
-      return false; // Overlap found, room number is not available
+      return false;
     }
   }
-  return true; // No overlap found, room number is available
+  return true;
 };
 
 export const getRoomsByHotel = async (req, res, next) => {
   const { hotelId } = req.params;
-
   try {
-    // Find the hotel by ID
-    const hotel = await Hotel.findById(hotelId);
+    const { data: hotel, error: hotelErr } = await supabase
+      .from('hotels').select('id').eq('id', hotelId).maybeSingle();
+    if (hotelErr) throw hotelErr;
     if (!hotel) {
       return res.status(404).json({ message: 'Hotel not found' });
     }
-
-    // Fetch the rooms for the hotel
-    const rooms = await Room.find({ _id: { $in: hotel.rooms } });
-
-    // Send the rooms in the response
-    res.status(200).json(rooms);
+    const { data: rooms, error } = await supabase
+      .from('rooms').select('*').eq('hotel_id', hotelId);
+    if (error) throw error;
+    res.status(200).json(serializeRoom(rooms));
   } catch (error) {
-    // Handle errors
-    next(error); // Use next to pass the error to the error handling middleware
+    next(error);
   }
 };

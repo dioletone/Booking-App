@@ -1,4 +1,3 @@
-import User from "../models/User.js";
 import bcrypt from 'bcryptjs';
 import { createError } from "../utils/error.js";
 import jwt from "jsonwebtoken";
@@ -6,7 +5,8 @@ import { body, validationResult } from 'express-validator';
 import dotenv from 'dotenv';
 import crypto from 'crypto';
 import nodemailer from 'nodemailer';
-import { io } from '../index.js'; // Ensure io is accessible
+import { supabase } from '../db/supabase.js';
+import { serializeUser } from '../db/serialize.js';
 
 dotenv.config();
 
@@ -21,33 +21,38 @@ export const register = [
     }
 
     try {
-      const existingUserByUsername = await User.findOne({ username: req.body.username });
-      if (existingUserByUsername) {
+      const { data: existingUsername } = await supabase
+        .from('users').select('id').eq('username', req.body.username).maybeSingle();
+      if (existingUsername) {
         return res.status(400).json({ errors: [{ msg: 'Username is already taken' }] });
       }
 
-      const existingUserByEmail = await User.findOne({ email: req.body.email });
-      if (existingUserByEmail) {
+      const { data: existingEmail } = await supabase
+        .from('users').select('id').eq('email', req.body.email).maybeSingle();
+      if (existingEmail) {
         return res.status(400).json({ errors: [{ msg: 'Email is already registered' }] });
       }
 
       const salt = await bcrypt.genSalt(10);
       const hash = await bcrypt.hash(req.body.password, salt);
-      const newUser = new User({
-        username: req.body.username,
-        email: req.body.email,
-        password: hash,
-        country: '',
-        date: null,
-        city: '',
-        phone: '',
-        img: '',
-        isAdmin: false,
-      });
 
-      const savedUser = await newUser.save();
-      io.emit('newUser', savedUser);
-      return res.status(200).json(savedUser);
+      const { data: savedUser, error } = await supabase
+        .from('users')
+        .insert({
+          username: req.body.username,
+          email: req.body.email,
+          password: hash,
+          country: '',
+          city: '',
+          phone: '',
+          img: '',
+          is_admin: false,
+        })
+        .select()
+        .single();
+      if (error) throw error;
+
+      return res.status(200).json(serializeUser(savedUser));
     } catch (error) {
       next(error);
     }
@@ -64,7 +69,9 @@ export const login = [
     }
 
     try {
-      const user = await User.findOne({ username: req.body.username });
+      const { data: user, error } = await supabase
+        .from('users').select('*').eq('username', req.body.username).maybeSingle();
+      if (error) throw error;
       if (!user) {
         return next(createError(404, 'User not found'));
       }
@@ -74,14 +81,16 @@ export const login = [
         return next(createError(400, 'Wrong password or user name'));
       }
 
-      const { password, isAdmin, ...OtherDetails } = user._doc;
       const token = jwt.sign(
-        { id: user._id, isAdmin: user.isAdmin },
+        { id: user.id, isAdmin: user.is_admin },
         process.env.JWT
       );
 
+      // serializeUser strips the password; pull isAdmin out for the client contract.
+      const { isAdmin, ...details } = serializeUser(user);
+
       res.cookie('access_token', token, { httpOnly: true })
-        .status(200).json({ details: OtherDetails, isAdmin });
+        .status(200).json({ details, isAdmin });
     } catch (error) {
       next(error);
     }
@@ -120,13 +129,15 @@ export const forgotPassword = async (req, res, next) => {
     const { email } = req.body;
 
     const otp = generateOTP();
-    const otpExpiry = Date.now() + 3600000;
+    const otpExpiry = new Date(Date.now() + 3600000).toISOString();
 
-    const user = await User.findOneAndUpdate(
-      { email },
-      { $set: { resetPasswordOTP: otp, resetPasswordExpires: otpExpiry } },
-      { new: true }
-    );
+    const { data: user, error } = await supabase
+      .from('users')
+      .update({ reset_password_otp: otp, reset_password_expires: otpExpiry })
+      .eq('email', email)
+      .select()
+      .maybeSingle();
+    if (error) throw error;
 
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
@@ -146,17 +157,19 @@ export const verifyOTP = async (req, res, next) => {
   try {
     const { email, otp } = req.body;
 
-    const user = await User.findOne({
-      email,
-      resetPasswordOTP: otp,
-      resetPasswordExpires: { $gt: Date.now() }
-    });
+    const { data: user, error } = await supabase
+      .from('users').select('*')
+      .eq('email', email)
+      .eq('reset_password_otp', otp)
+      .gt('reset_password_expires', new Date().toISOString())
+      .maybeSingle();
+    if (error) throw error;
 
     if (!user) {
       return res.status(400).json({ message: 'Invalid or expired OTP' });
     }
 
-    res.status(200).json({ message: 'OTP verified successfully', user });
+    res.status(200).json({ message: 'OTP verified successfully', user: serializeUser(user) });
   } catch (error) {
     next(error);
   }
@@ -166,20 +179,26 @@ export const resetPassword = async (req, res, next) => {
   const { email, newPassword } = req.body;
 
   try {
-    const user = await User.findOne({ email });
+    const { data: user, error } = await supabase
+      .from('users').select('id').eq('email', email).maybeSingle();
+    if (error) throw error;
 
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
 
     const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(newPassword, salt);
+    const hash = await bcrypt.hash(newPassword, salt);
 
-    user.password = hashedPassword;
-    user.resetPasswordOTP = undefined;
-    user.resetPasswordExpires = undefined;
-
-    await user.save();
+    const { error: updateError } = await supabase
+      .from('users')
+      .update({
+        password: hash,
+        reset_password_otp: null,
+        reset_password_expires: null,
+      })
+      .eq('id', user.id);
+    if (updateError) throw updateError;
 
     res.status(200).json({ message: 'Password reset successful' });
   } catch (error) {
@@ -190,7 +209,9 @@ export const sendActivationEmail = async (req, res, next) => {
   try {
     const { email } = req.body;
 
-    const user = await User.findOne({ email });
+    const { data: user, error } = await supabase
+      .from('users').select('*').eq('email', email).maybeSingle();
+    if (error) throw error;
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -200,10 +221,13 @@ export const sendActivationEmail = async (req, res, next) => {
     }
 
     const activationToken = crypto.randomBytes(20).toString('hex');
-    user.activationToken = activationToken;
-    user.activationExpires = Date.now() + 3600000; // 1 hour
+    const activationExpires = new Date(Date.now() + 3600000).toISOString(); // 1 hour
 
-    await user.save();
+    const { error: updateError } = await supabase
+      .from('users')
+      .update({ activation_token: activationToken, activation_expires: activationExpires })
+      .eq('id', user.id);
+    if (updateError) throw updateError;
 
     const activationLink = `${process.env.CLIENT_URL}/activate/${activationToken}`;
     const message = `<p>Click the link to activate your account: <a href="${activationLink}">${activationLink}</a></p>`;
@@ -217,19 +241,22 @@ export const sendActivationEmail = async (req, res, next) => {
 export const activateAccount = async (req, res, next) => {
   try {
     const { token } = req.params;
-    const user = await User.findOne({
-      activationToken: token,
-      activationExpires: { $gt: Date.now() }
-    });
+    const { data: user, error } = await supabase
+      .from('users').select('id')
+      .eq('activation_token', token)
+      .gt('activation_expires', new Date().toISOString())
+      .maybeSingle();
+    if (error) throw error;
 
     if (!user) {
       return res.status(400).json({ message: 'Invalid or expired activation token' });
     }
 
-    user.status = 'active';
-    user.activationToken = undefined;
-    user.activationExpires = undefined;
-    await user.save();
+    const { error: updateError } = await supabase
+      .from('users')
+      .update({ status: 'active', activation_token: null, activation_expires: null })
+      .eq('id', user.id);
+    if (updateError) throw updateError;
 
     res.status(200).json({ message: 'Account activated successfully' });
   } catch (error) {

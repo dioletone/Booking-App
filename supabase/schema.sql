@@ -95,7 +95,7 @@ create table if not exists comments (
   user_id            uuid not null references users(id) on delete cascade,
   hotel_id           uuid not null references hotels(id) on delete cascade,
   parent_comment_id  uuid references comments(id) on delete cascade,
-  rating             integer not null check (rating between 0 and 5),
+  rating             integer check (rating between 0 and 5), -- nullable: replies carry no rating
   text               text not null,
   likes              integer not null default 0,
   liked_by           uuid[] not null default '{}', -- normalize to comment_likes later

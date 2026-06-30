@@ -1,66 +1,66 @@
-# Deploying Booking-App
+# Deploying Booking-App (Vercel + Supabase)
 
-Full-stack app: **React (CRA) client + Node/Express + MongoDB API** with
-Socket.IO and cookie-based JWT auth. This branch (`prod-prep`) is wired for a
-**single Render web service**: the API builds the client and serves it
-same-origin alongside the `/api` routes.
+Full-stack app: **React (CRA) client + Express API running as Vercel serverless
+functions, backed by Supabase (Postgres)**. Cookie-based JWT auth. The client and
+API share one Vercel origin, so the client's API base is `/api`.
 
-## Prerequisites
-- A **MongoDB** database (e.g. a free MongoDB Atlas cluster) → connection string.
-- A **Render** account, with this repo connected on GitHub.
-- (Optional) SMTP credentials if you want account-activation emails to send.
+## Architecture
+- `client/` — CRA build, served as static files by Vercel.
+- `api/` — the Express app exported as a single Vercel serverless function
+  (`api/index.js`); every `/api/*` route is handled by it.
+- **Supabase Postgres** — the data store (replaces MongoDB). The API uses the
+  Supabase **service-role** key server-side and runs its own JWT auth.
+- `vercel.json` defines routing: `/api/*` → function, everything else → the
+  static client with SPA fallback to `index.html`.
 
-## 1. Verify locally first
+> Realtime (socket.io) was removed — Vercel serverless functions cannot hold
+> websocket connections. Live updates now appear on the next REST fetch/refresh.
+
+## 1. Create the Supabase database
+1. Create a project at https://supabase.com.
+2. SQL editor → run `supabase/schema.sql` (creates users / hotels / rooms /
+   bookings / comments).
+3. Project Settings → API → copy the **Project URL** and the **service_role** key.
+
+## 2. Local dev
 ```bash
-npm install                       # installs root + client + api deps
-# Backend: create api/.env from .env.example and fill MONGO + JWT (min.)
-npm run dev                       # client on :3000, api on :8800
-# Production build smoke test:
-npm run build                     # -> client/build (CRA, CI=false)
-NODE_ENV=production MONGO=... JWT=... npm start   # api serves client/build on :8800
+# api/.env  — copy from .env.example, fill SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY + JWT
+cd api && npm install
+cd ../client && npm install
+cd .. && npm run dev          # client on :3000, api on :8800
 ```
-Open the printed URL — the served app should load and reach the API.
+`client/.env.development` points the client at `http://localhost:8800/api`.
 
-## 2. Deploy to Render
-Render reads `render.yaml` (Blueprint). Either **New → Blueprint** against this
-repo, or create a Web Service manually with:
-- **Build:** `npm install && npm run build`
-- **Start:** `npm start`  (runs `node api/index.js`, which serves `client/build`)
-- **Health check path:** `/api/hotels`
+## 3. Deploy to Vercel
+1. Import the GitHub repo at https://vercel.com/new. Vercel reads `vercel.json`
+   (no framework preset needed — the build config is explicit).
+2. Set **Environment Variables** (Settings → Environment Variables):
 
-### Environment variables (set in the Render dashboard — all `sync:false`)
 | Key | Value |
 |-----|-------|
-| `NODE_ENV` | `production` (already in render.yaml) |
-| `MONGO` | your MongoDB connection string |
-| `JWT` | a long random secret |
-| `CLIENT_URL` | this service's public URL (for CORS), e.g. `https://bookingapp.onrender.com` |
-| `FROM_EMAIL`,`FROM_NAME`,`SMTP_USER`,`SMTP_PASSWORD` | email (optional) |
+| `SUPABASE_URL` | your Supabase Project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | your Supabase **service_role** key (secret) |
+| `JWT` | a long random string |
+| `CLIENT_URL` | the deployed URL, e.g. `https://your-app.vercel.app` |
+| `FROM_EMAIL`, `FROM_NAME`, `SMTP_USER`, `SMTP_PASSWORD` | email (optional) |
+
+3. Deploy. After the first deploy, set `CLIENT_URL` to the real URL and redeploy
+   so CORS reflects the production origin.
 
 The client's API base is baked at build time from `client/.env.production`
-(`REACT_APP_API_URL=/api`) — correct for the single-service (same-origin) setup.
-No client env vars are needed in Render.
+(`REACT_APP_API_URL=/api`) — correct for the same-origin Vercel setup. No client
+env vars are needed on Vercel.
 
-## 3. After first deploy
-- Set `CLIENT_URL` to the real Render URL, then redeploy (CORS allow-list).
-- In MongoDB Atlas, allow Render's outbound IPs (or `0.0.0.0/0` for testing).
+## Security notes (this is Prototype-tier — do before real users / PII)
+- The **service_role key bypasses RLS** — keep it server-only (it already is). If
+  you later talk to Supabase from the browser, add Row Level Security policies.
+- **Rotate any key that has ever been shared in plaintext.**
+- Add rate-limiting and review the email/secret handling before production.
 
-## What was changed to make this deployable
-- `api/index.js`: `PORT` from env (Render injects it), CORS/socket origin from
-  `CLIENT_URL`, **serves `client/build` when `NODE_ENV=production`**, error
-  stack hidden in prod.
-- Client: API base centralized to `REACT_APP_API_URL` (was `localhost:8800`
-  hardcoded in 22 files); socket URL env-driven; `client/.env.{development,production}`.
-- `render.yaml`: builds the client + runs the API (was: never built the client,
-  ran the dev server); `CI=false` so CRA warnings don't fail the build.
-
-## Known caveats (not blockers)
-- **CRA build memory:** the build can OOM on Render's smallest free tier. If so,
-  upgrade the instance for the build, or build locally and serve the artifact.
-- **Split deploy:** to host client and API on *separate* origins, set
-  `client/.env.production`'s `REACT_APP_API_URL`/`REACT_APP_SOCKET_URL` to the
-  API's full URL and deploy `client/build` as a static site.
-- **Socket.IO `setInterval` per connection** in `api/index.js` is an unbounded
-  timer (pre-existing) — fine for a demo, worth fixing before real load.
-- This is a **Prototype-tier** deploy. Before real users/bookings (PII), harden
-  auth, rate-limit, and review the email/secret handling.
+## What changed from the Mongo/Render setup
+- Controllers rewritten Mongoose → Supabase. `api/db/supabase.js` is the
+  service-role client; `api/db/serialize.js` preserves the Mongo-shaped
+  `_id` + camelCase API contract the React client depends on.
+- `api/index.js` exports the Express app for Vercel (no `server.listen` there,
+  no socket.io). `vercel.json` added; `render.yaml` removed.
+- Client: `socket.io-client` and the live-update effects removed.

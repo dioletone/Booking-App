@@ -1,102 +1,90 @@
-import Comment from "../models/Comment.js";
-import { io } from '../index.js'; // Ensure io is accessible
-import Hotel from "../models/Hotel.js";
-const populateReplies = async (comment, depth) => {
-  if (depth === 0) return comment;
+import { supabase } from '../db/supabase.js';
+import { serializeComment } from '../db/serialize.js';
 
-  comment = await Comment.populate(comment, {
-    path: 'replies',
-    populate: {
-      path: 'user',
-      select: 'username img'
+const USER_SELECT = 'user:users(username,img)';
+
+// Build the nested reply tree the client expects from a flat comment list
+// (Mongo kept an explicit replies[] array; here we derive it from parent_comment_id).
+const buildTree = (rows) => {
+  const nodes = (rows || []).map((c) => ({ ...c, replies: [] }));
+  const byId = {};
+  nodes.forEach((n) => { byId[n.id] = n; });
+  const roots = [];
+  nodes.forEach((n) => {
+    if (n.parent_comment_id && byId[n.parent_comment_id]) {
+      byId[n.parent_comment_id].replies.push(n);
+    } else {
+      roots.push(n);
     }
   });
-
-  for (let reply of comment.replies) {
-    await populateReplies(reply, depth - 1);
-  }
-
-  return comment;
+  return roots;
 };
 
 export const getCommentsByHotel = async (req, res) => {
   const { hotelId } = req.params;
-
   try {
-    let comments = await Comment.find({ hotel: hotelId, parentComment: null })
-      .populate('user', 'username img')
-      .lean(); // Using lean to convert to plain JS objects
-
-    for (let i = 0; i < comments.length; i++) {
-      comments[i] = await populateReplies(comments[i], 3); // Adjust the depth as needed
-    }
-
-    res.status(200).json(comments);
+    const { data, error } = await supabase
+      .from('comments').select(`*, ${USER_SELECT}`)
+      .eq('hotel_id', hotelId)
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    const roots = buildTree(data);
+    res.status(200).json(roots.map(serializeComment));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 };
 
 const updateHotelRating = async (hotelId) => {
-    const comments = await Comment.find({ hotel: hotelId });
-  
-    if (comments.length > 0) {
-      const sumRatings = comments.reduce((sum, comment) => sum + (comment.rating || 0), 0);
-      const avgRating = sumRatings / comments.length;
-      const reviewsCount = comments.length;
-  
-    
-  
-      await Hotel.findByIdAndUpdate(hotelId, { rating: avgRating, reviewsCount: reviewsCount });
-    } else {
-      await Hotel.findByIdAndUpdate(hotelId, { rating: 0, reviewsCount: 0 });
-    }
-  };
-  export const createComment = async (req, res) => {
-    const { hotel, user, text, rating } = req.body;
-  
-    try {
-      const newComment = new Comment({ user, hotel, text, rating });
-      const savedComment = await newComment.save();
-  
-      const populatedComment = await Comment.findById(savedComment._id)
-        .populate('user', 'username img')
-        .exec();
-  
-      // Update the hotel's rating and reviews count
-      await updateHotelRating(hotel);
-  
-      // Emit the new comment to all connected clients
-      io.emit('newComment', populatedComment);
-  
-      res.status(201).json(populatedComment);
-    } catch (err) {
-      res.status(500).json({ error: err.message });
-    }
-  };
+  const { data: comments, error } = await supabase
+    .from('comments').select('rating').eq('hotel_id', hotelId);
+  if (error) throw error;
+
+  if (comments && comments.length > 0) {
+    const sumRatings = comments.reduce((sum, c) => sum + (c.rating || 0), 0);
+    const avgRating = sumRatings / comments.length;
+    await supabase.from('hotels')
+      .update({ rating: avgRating, reviews_count: comments.length }).eq('id', hotelId);
+  } else {
+    await supabase.from('hotels').update({ rating: 0, reviews_count: 0 }).eq('id', hotelId);
+  }
+};
+
+export const createComment = async (req, res) => {
+  const { hotel, user, text, rating } = req.body;
+  try {
+    const { data: saved, error } = await supabase
+      .from('comments')
+      .insert({ user_id: user, hotel_id: hotel, text, rating })
+      .select(`*, ${USER_SELECT}`)
+      .single();
+    if (error) throw error;
+
+    await updateHotelRating(hotel);
+    res.status(201).json(serializeComment(saved));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
 
 export const replyComment = async (req, res) => {
   const { hotel, user, text, parentComment } = req.body;
-
   try {
-    const parent = await Comment.findById(parentComment);
+    const { data: parent, error: parentErr } = await supabase
+      .from('comments').select('id').eq('id', parentComment).maybeSingle();
+    if (parentErr) throw parentErr;
     if (!parent) {
       return res.status(404).json({ error: 'Parent comment not found' });
     }
 
-    const newComment = new Comment({ user, hotel, text, parentComment });
-    const savedComment = await newComment.save();
+    const { data: saved, error } = await supabase
+      .from('comments')
+      .insert({ user_id: user, hotel_id: hotel, text, parent_comment_id: parentComment })
+      .select(`*, ${USER_SELECT}`)
+      .single();
+    if (error) throw error;
 
-    parent.replies.push(savedComment._id);
-    await parent.save();
-
-    const populatedComment = await Comment.findById(savedComment._id)
-      .populate('user', 'username img')
-      .exec();
-
-    io.emit('newReply', populatedComment);
-
-    res.status(201).json(populatedComment);
+    res.status(201).json(serializeComment(saved));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -106,12 +94,11 @@ export const updateComment = async (req, res) => {
   const { commentId } = req.params;
   const { text } = req.body;
   try {
-    const updatedComment = await Comment.findByIdAndUpdate(commentId, { text }, { new: true });
-    if (!updatedComment) return res.status(404).json({ error: 'Comment not found' });
-
-    io.emit('updateComment', updatedComment);
-
-    res.status(200).json(updatedComment);
+    const { data: updated, error } = await supabase
+      .from('comments').update({ text }).eq('id', commentId).select().maybeSingle();
+    if (error) throw error;
+    if (!updated) return res.status(404).json({ error: 'Comment not found' });
+    res.status(200).json(serializeComment(updated));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -120,11 +107,10 @@ export const updateComment = async (req, res) => {
 export const deleteComment = async (req, res) => {
   const { commentId } = req.params;
   try {
-    const deletedComment = await Comment.findByIdAndDelete(commentId);
-    if (!deletedComment) return res.status(404).json({ error: 'Comment not found' });
-
-    io.emit('deleteComment', commentId);
-
+    const { data: deleted, error } = await supabase
+      .from('comments').delete().eq('id', commentId).select().maybeSingle();
+    if (error) throw error;
+    if (!deleted) return res.status(404).json({ error: 'Comment not found' });
     res.status(200).json({ message: 'Comment deleted successfully' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -133,31 +119,40 @@ export const deleteComment = async (req, res) => {
 
 export const likesComment = async (req, res) => {
   try {
-    const comment = await Comment.findById(req.params.id);
-    const userId = req.body.userId;
+    const { data: comment, error } = await supabase
+      .from('comments').select('*').eq('id', req.params.id).maybeSingle();
+    if (error) throw error;
+    if (!comment) return res.status(404).json({ error: 'Comment not found' });
 
-    if (comment.likedBy.includes(userId)) {
-      comment.likes -= 1;
-      comment.likedBy = comment.likedBy.filter(id => id.toString() !== userId);
+    const userId = req.body.userId;
+    let likedBy = comment.liked_by || [];
+    let likes = comment.likes || 0;
+
+    if (likedBy.includes(userId)) {
+      likes -= 1;
+      likedBy = likedBy.filter((id) => id !== userId);
     } else {
-      comment.likes += 1;
-      comment.likedBy.push(userId);
+      likes += 1;
+      likedBy = [...likedBy, userId];
     }
 
-    await comment.save();
+    const { data: updated, error: updateErr } = await supabase
+      .from('comments').update({ likes, liked_by: likedBy }).eq('id', req.params.id).select().single();
+    if (updateErr) throw updateErr;
 
-    io.emit('updateComment', comment);
-
-    res.status(200).json(comment);
+    res.status(200).json(serializeComment(updated));
   } catch (err) {
     res.status(500).json(err);
   }
 };
+
 export const getCommentsbyUser = async (req, res, next) => {
   const { userId } = req.params;
   try {
-    const comments = await Comment.find({ user: userId });
-    res.status(200).json(comments);
+    const { data, error } = await supabase
+      .from('comments').select('*').eq('user_id', userId);
+    if (error) throw error;
+    res.status(200).json((data || []).map(serializeComment));
   } catch (err) {
     next(err);
   }

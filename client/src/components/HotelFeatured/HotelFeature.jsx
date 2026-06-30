@@ -1,11 +1,11 @@
 import '../../styles/HotelFeature.css';
 import React, { useState, useEffect, useCallback } from 'react';
+import axios from 'axios';
 import { useSearch } from '../../context/SearchContext';
 import HeaderFeatured from './HeaderFeature';
 import HotelFeatureCard from '../hotelcard/HotelFeatureCard';
 import DashBoardFeature from './DashBoardFeature';
 import { useOptions } from '../../context/OptionsContext';
-import io from 'socket.io-client';
 import useFetch from '../../hooks/useFetch';
 const HotelFeature = () => {
   const { city, hotel: hotelSelected } = useSearch();
@@ -18,9 +18,8 @@ const HotelFeature = () => {
 
   const fetchInitialHotels = useCallback(async () => {
     try {
-      const response = await fetch('/hotels');
-      const initialHotels = await response.json();
-      setHotels(initialHotels);
+      const response = await axios.get('/hotels');
+      setHotels(response.data);
       setLoading(false);
     } catch (error) {
       console.error('Error fetching initial hotels:', error);
@@ -31,30 +30,6 @@ const HotelFeature = () => {
 
   useEffect(() => {
     fetchInitialHotels();
-
-    const socket = io(process.env.REACT_APP_SOCKET_URL || undefined);
-
-    socket.on('connect', () => {
-      console.log('Connected to server');
-    });
-
-    socket.on('hotelUpdates', (updatedHotels) => {
-      setHotels((prevHotels) => {
-        if (JSON.stringify(prevHotels) !== JSON.stringify(updatedHotels)) {
-          return updatedHotels;
-        }
-        return prevHotels;
-      });
-      setLoading(false);
-    });
-
-    socket.on('disconnect', () => {
-      console.log('Disconnected from server');
-    });
-
-    return () => {
-      socket.disconnect();
-    };
   }, [fetchInitialHotels]);
 
   useEffect(() => {

@@ -4,9 +4,6 @@ import { useAuth } from '../../context/AuthProvider';
 import { useSearch } from '../../context/SearchContext';
 import useFetch from '../../hooks/useFetch';
 import { useBookings } from '../../context/BookingContext';
-import io from 'socket.io-client';
-
-const socket = io(process.env.REACT_APP_SOCKET_URL || undefined);
 
 const BookingForm = ({ room, onClose }) => {
   const { user } = useAuth();
@@ -24,17 +21,6 @@ const BookingForm = ({ room, onClose }) => {
     `/hotels/${hotelId}`
   );
   const { refetchBookings } = useBookings();
-
-  useEffect(() => {
-    socket.on('newBooking', (newBooking) => {
-      console.log('New booking received:', newBooking);
-      refetchBookings();
-    });
-
-    return () => {
-      socket.off('newBooking');
-    };
-  }, [refetchBookings]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -55,8 +41,6 @@ const BookingForm = ({ room, onClose }) => {
       for (let i = 0; i < roomTotal; i++) {
         const response = await axios.post('/bookings', bookingData);
         console.log('Booking created successfully:', response.data);
-        // Emit the new booking to the server
-        socket.emit('newBooking', response.data);
       }
       refetchBookings();
       onClose();
